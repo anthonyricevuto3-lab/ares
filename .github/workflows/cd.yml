@@ -1,0 +1,48 @@
+name: ARES CD
+
+on:
+  workflow_call:  # Allow ci.yml to call this workflow.
+
+jobs:
+  publish:
+    name: Publish Linux release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write  # Allow this job to create a GitHub Release.
+
+    steps:
+      - name: Download the Linux archive tested by CI
+        uses: actions/download-artifact@v8
+        with:
+          name: ares-linux  # Must match the artifact name in ci.yml.
+          path: dist        # Extract the artifact into this directory.
+
+      - name: Publish archive and checksum
+        working-directory: dist
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          # Convert a tag like v1.0.1 into the version string 1.0.1.
+          version="${GITHUB_REF_NAME#v}"
+
+          # Require the exact archive that CI should have built for this tag.
+          archive="ares-${version}-linux-x86_64.tar.gz"
+          if [[ ! -s "$archive" ]]; then
+            echo "::error::Expected a nonempty release archive named $archive"
+            exit 1
+          fi
+
+          # Give users a way to verify their downloaded archive.
+          sha256sum "$archive" > SHA256SUMS
+
+          # Publish both files under the existing Git tag.
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --generate-notes \
+            "$archive" SHA256SUMS

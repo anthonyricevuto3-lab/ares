@@ -103,3 +103,10 @@ jobs:
 
       - name: Test
         run: ctest --preset debug --output-on-failure
+  release:
+    name: Release ARES
+    needs: [linux-debug, linux-release, linux-asan, windows-ucrt64]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    uses: ./.github/workflows/cd.yml
